@@ -1,0 +1,40 @@
+name: Render 3D Video
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Unzip Studio
+        run: |
+          mkdir -p work
+          unzip -o red-gate-studio.zip -d work
+          PKG=$(find work -name package.json -maxdepth 3 | head -n 1)
+          DIR=$(dirname "$PKG")
+          echo "STUDIO_DIR=$DIR" >> $GITHUB_ENV
+
+      - name: Install & Build Video Props
+        working-directory: ${{ env.STUDIO_DIR }}
+        run: |
+          npm install
+          npx tsx scripts/build-video.ts projects/red-gate
+
+      - name: Render 3D MP4
+        working-directory: ${{ env.STUDIO_DIR }}
+        run: |
+          npx remotion browser ensure
+          mkdir -p out
+          npx remotion render src/index.ts Final out/red-gate.mp4 --props=projects/red-gate/final.json --gl=swangle --crf=18 --concurrency=2 --timeout=180000
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: red-gate-3d-mp4
+          path: ${{ env.STUDIO_DIR }}/out/red-gate.mp4
+          
