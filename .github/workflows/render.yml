@@ -24,6 +24,7 @@ jobs:
         working-directory: ${{ env.STUDIO_DIR }}
         run: |
           npm install
+          node -e "const fs=require('fs'),p='projects/red-gate/story.json',s=JSON.parse(fs.readFileSync(p,'utf8'));s.shots.forEach(sh=>{if(sh.lookOverrides&&sh.lookOverrides.post)delete sh.lookOverrides.post;});fs.writeFileSync(p,JSON.stringify(s,null,2));"
           npx tsx scripts/build-video.ts projects/red-gate
 
       - name: Render 3D MP4
@@ -37,4 +38,3 @@ jobs:
         with:
           name: red-gate-3d-mp4
           path: ${{ env.STUDIO_DIR }}/out/red-gate.mp4
-          
