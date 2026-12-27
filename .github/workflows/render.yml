@@ -15,7 +15,7 @@ jobs:
       - name: Unzip Studio
         run: |
           mkdir -p work
-          unzip -o red-gate-studio.zip -d work
+          unzip -o volume-knob-studio.zip -d work
           PKG=$(find work -name package.json -maxdepth 3 | head -n 1)
           DIR=$(dirname "$PKG")
           echo "STUDIO_DIR=$DIR" >> $GITHUB_ENV
@@ -26,33 +26,23 @@ jobs:
           npm install
           node -e "
             const fs = require('fs');
-            // 1. Fix missing post.grade & turn off motionBlur for CPU speed
-            const p = 'projects/red-gate/story.json';
-            const s = JSON.parse(fs.readFileSync(p, 'utf8'));
-            s.shots.forEach(sh => {
-              if (sh.lookOverrides && sh.lookOverrides.post) delete sh.lookOverrides.post;
-              sh.motionBlur = 'off';
-            });
-            fs.writeFileSync(p, JSON.stringify(s, null, 2));
-            // 2. Native 720x960 (scale=1) instead of 1440x1920 (scale=2)
             let ch = fs.readFileSync('src/remotion/CanvasHost.tsx', 'utf8');
             ch = ch.replace('scale = 2', 'scale = 1');
             fs.writeFileSync('src/remotion/CanvasHost.tsx', ch);
-            // 3. Disable MSAA 4x & heavy GTAO on CPU SwANGLE
             let pl = fs.readFileSync('src/engine/post/pipeline.ts', 'utf8');
             pl = pl.replace('samples: 4', 'samples: 0').replace('if (post.ao)', 'if (false)');
             fs.writeFileSync('src/engine/post/pipeline.ts', pl);
           "
-          npx tsx scripts/build-video.ts projects/red-gate
+          npx tsx scripts/build-video.ts projects/volume-knob
 
       - name: Render 3D MP4
         working-directory: ${{ env.STUDIO_DIR }}
         run: |
           npx remotion browser ensure
           mkdir -p out
-          npx remotion render src/index.ts Final out/red-gate.mp4 --props=projects/red-gate/final.json --gl=swangle --crf=20 --concurrency=4 --timeout=180000
+          npx remotion render src/index.ts Final out/volume-knob.mp4 --props=projects/volume-knob/final.json --gl=swangle --crf=20 --concurrency=4 --timeout=180000
 
       - uses: actions/upload-artifact@v4
         with:
-          name: red-gate-3d-mp4
-          path: ${{ env.STUDIO_DIR }}/out/red-gate.mp4
+          name: volume-knob-3d-mp4
+          path: ${{ env.STUDIO_DIR }}/out/volume-knob.mp4
