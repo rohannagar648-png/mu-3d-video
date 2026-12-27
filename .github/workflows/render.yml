@@ -12,13 +12,38 @@ jobs:
         with:
           node-version: 20
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Unzip Studio
         run: |
           mkdir -p work
-          unzip -o volume-knob-studio.zip -d work
+          unzip -o zero-gravity-studio.zip -d work
           PKG=$(find work -name package.json -maxdepth 3 | head -n 1)
           DIR=$(dirname "$PKG")
           echo "STUDIO_DIR=$DIR" >> $GITHUB_ENV
+
+      - name: Exact Voice Sync (Whisper)
+        working-directory: ${{ env.STUDIO_DIR }}
+        run: |
+          pip install -q faster-whisper
+          python3 - << 'EOF'
+          import json
+          from faster_whisper import WhisperModel
+          model = WhisperModel("base.en", device="cpu", compute_type="int8")
+          segs, _ = model.transcribe("projects/zero-gravity/audio/narration.wav", word_timestamps=True)
+          words = [{"w": w.word.strip(), "t": round(w.start, 3), "end": round(w.end, 3)} for seg in segs for w in (seg.words or []) if w.word.strip()]
+          if len(words) > 50:
+              old = json.load(open("projects/zero-gravity/words.json"))
+              n_old, n_new = max(1, len(old["words"]) - 1), len(words) - 1
+              s = json.load(open("projects/zero-gravity/story.json"))
+              for sh in s["shots"]:
+                  sh["cue"] = min(n_new, round(sh["cue"] * n_new / n_old))
+              json.dump(s, open("projects/zero-gravity/story.json", "w"), indent=2)
+              json.dump({"speech_end": round(words[-1]["end"] + 0.1, 3), "estimated": False, "words": words}, open("projects/zero-gravity/words.json", "w"), indent=2)
+              print("Whisper synced:", len(words), "words")
+          EOF
 
       - name: Install, Patch & Build Props
         working-directory: ${{ env.STUDIO_DIR }}
@@ -26,30 +51,23 @@ jobs:
           npm install
           node -e "
             const fs = require('fs');
-            // 1. Fix 'pop' -> 'pop_soft' in story.json
-            const p = 'projects/volume-knob/story.json';
-            const s = JSON.parse(fs.readFileSync(p, 'utf8'));
-            s.shots.forEach(sh => (sh.sfx || []).forEach(x => { if (x.type === 'pop') x.type = 'pop_soft'; }));
-            fs.writeFileSync(p, JSON.stringify(s, null, 2));
-            // 2. Native 720x960 (scale=1)
             let ch = fs.readFileSync('src/remotion/CanvasHost.tsx', 'utf8');
             ch = ch.replace('scale = 2', 'scale = 1');
             fs.writeFileSync('src/remotion/CanvasHost.tsx', ch);
-            // 3. Disable MSAA 4x & heavy GTAO on CPU SwANGLE
             let pl = fs.readFileSync('src/engine/post/pipeline.ts', 'utf8');
             pl = pl.replace('samples: 4', 'samples: 0').replace('if (post.ao)', 'if (false)');
             fs.writeFileSync('src/engine/post/pipeline.ts', pl);
           "
-          npx tsx scripts/build-video.ts projects/volume-knob
+          npx tsx scripts/build-video.ts projects/zero-gravity
 
       - name: Render 3D MP4
         working-directory: ${{ env.STUDIO_DIR }}
         run: |
           npx remotion browser ensure
           mkdir -p out
-          npx remotion render src/index.ts Final out/volume-knob.mp4 --props=projects/volume-knob/final.json --gl=swangle --crf=20 --concurrency=4 --timeout=180000
+          npx remotion render src/index.ts Final out/zero-gravity.mp4 --props=projects/zero-gravity/final.json --gl=swangle --crf=20 --concurrency=4 --timeout=180000
 
       - uses: actions/upload-artifact@v4
         with:
-          name: volume-knob-3d-mp4
-          path: ${{ env.STUDIO_DIR }}/out/volume-knob.mp4
+          name: zero-gravity-3d-mp4
+          path: ${{ env.STUDIO_DIR }}/out/zero-gravity.mp4
