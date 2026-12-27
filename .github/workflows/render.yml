@@ -26,9 +26,16 @@ jobs:
           npm install
           node -e "
             const fs = require('fs');
+            // 1. Fix 'pop' -> 'pop_soft' in story.json
+            const p = 'projects/volume-knob/story.json';
+            const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+            s.shots.forEach(sh => (sh.sfx || []).forEach(x => { if (x.type === 'pop') x.type = 'pop_soft'; }));
+            fs.writeFileSync(p, JSON.stringify(s, null, 2));
+            // 2. Native 720x960 (scale=1)
             let ch = fs.readFileSync('src/remotion/CanvasHost.tsx', 'utf8');
             ch = ch.replace('scale = 2', 'scale = 1');
             fs.writeFileSync('src/remotion/CanvasHost.tsx', ch);
+            // 3. Disable MSAA 4x & heavy GTAO on CPU SwANGLE
             let pl = fs.readFileSync('src/engine/post/pipeline.ts', 'utf8');
             pl = pl.replace('samples: 4', 'samples: 0').replace('if (post.ao)', 'if (false)');
             fs.writeFileSync('src/engine/post/pipeline.ts', pl);
